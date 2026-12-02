@@ -1,0 +1,8 @@
+{
+  "appId": "com.indianrailways.tabill",
+  "appName": "Railway TA Bill",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
