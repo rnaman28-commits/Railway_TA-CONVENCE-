@@ -1,8 +1,6 @@
 {
-  "appId": "com.indianrailways.tabill",
-  "appName": "Railway TA Bill",
+  "appId": "com.railway.tacalculator",
+  "appName": "Railway TA Calculator",
   "webDir": "www",
-  "server": {
-    "androidScheme": "https"
-  }
+  "bundledWebRuntime": false
 }
