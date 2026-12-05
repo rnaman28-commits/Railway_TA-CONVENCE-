@@ -24,6 +24,19 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
+      - name: Setup Fixed Debug Keystore and Print SHA-1
+        run: |
+          mkdir -p ~/.android
+          if [ -f debug.keystore ]; then
+            cp debug.keystore ~/.android/debug.keystore
+          else
+            keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            cp debug.keystore ~/.android/debug.keystore
+          fi
+          echo "========== COPY THIS SHA-1 FOR FIREBASE =========="
+          keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android | grep "SHA1:"
+          echo "=================================================="
+
       - name: Prepare web assets
         run: |
           mkdir -p www
@@ -31,9 +44,25 @@ jobs:
 
       - name: Setup Capacitor and Android project
         run: |
-          npm install @capacitor/core @capacitor/cli @capacitor/android
-          npx cap init "Railway TA Calculator" "com.example.railwayta" --web-dir=www
+          npm install @capacitor/core @capacitor/cli @capacitor/android @codetrix-studio/capacitor-google-auth
+          cat << 'EOF' > capacitor.config.json
+          {
+            "appId": "com.example.railwayta",
+            "appName": "Railway TA Calculator",
+            "webDir": "www",
+            "plugins": {
+              "GoogleAuth": {
+                "scopes": ["profile", "email"],
+                "serverClientId": "898439268763-pb6e9khd2vitufgaj0grkm77u152qnvb.apps.googleusercontent.com",
+                "forceCodeForRefreshToken": true
+              }
+            }
+          }
+          EOF
           npx cap add android
+          if [ -f google-services.json ]; then
+            cp google-services.json android/app/google-services.json
+          fi
           npx cap sync android
 
       - name: Build Debug APK
@@ -46,4 +75,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Railway-TA-App-APK
-          path: android/app/build/outputs/apk/debug/*.apk
+          path: |
+            android/app/build/outputs/apk/debug/*.apk
+            debug.keystore
