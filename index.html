@@ -945,12 +945,25 @@
 
         <!-- SUB-VIEW 7: PRINT / PDF PREVIEW -->
         <section id="view-preview" class="hidden space-y-3">
-          <div class="no-print bg-white rounded-2xl p-2.5 shadow-xs border border-slate-200 flex items-center justify-between gap-2">
+          <div class="no-print bg-white rounded-2xl p-2.5 shadow-xs border border-slate-200 flex flex-wrap items-center justify-between gap-2">
             <div class="flex bg-slate-100 p-1 rounded-xl">
               <button type="button" id="prevTabTA" onclick="setPreviewType('TA')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#0b1f3a] text-white">TA Journal (GA 31)</button>
               <button type="button" id="prevTabCONV" onclick="setPreviewType('CONV')" class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-700">अनुषंगिक बिल</button>
             </div>
-            <button type="button" onclick="window.print()" class="bg-emerald-600 text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow-xs">🖨️ Print / Save PDF</button>
+            <div class="flex items-center gap-1.5">
+              <button type="button" onclick="saveBillFile()" class="bg-[#0b1f3a] text-white text-xs font-bold px-3 py-2 rounded-xl shadow-xs">💾 Save Bill</button>
+              <button type="button" onclick="triggerPrintPdf()" class="bg-emerald-600 text-white text-xs font-bold px-3 py-2 rounded-xl shadow-xs">🖨️ Print / PDF</button>
+            </div>
+          </div>
+          <div id="saveFallbackBox" class="no-print hidden bg-white rounded-2xl p-3 border border-amber-300 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-[#0b1f3a]" id="saveFallbackTitle">Saved Data / Bill</span>
+              <div class="flex gap-1.5">
+                <button type="button" onclick="copyFallbackText()" class="text-[11px] font-bold bg-blue-50 text-blue-800 px-2.5 py-1 rounded-lg border border-blue-200">📋 Copy</button>
+                <button type="button" onclick="$('saveFallbackBox').classList.add('hidden')" class="text-[11px] font-bold bg-slate-100 text-slate-700 px-2 py-1 rounded-lg">✕</button>
+              </div>
+            </div>
+            <textarea id="saveFallbackTextarea" rows="5" readonly class="w-full p-2 rounded-xl border border-slate-200 text-[11px] font-mono bg-slate-50"></textarea>
           </div>
           <div id="printContainer" class="bg-white rounded-2xl p-3 shadow-sm border border-slate-300 overflow-x-auto">
             <div id="paperContent" class="print-sheet min-w-[920px]"></div>
@@ -2684,16 +2697,100 @@
       }
     }
 
-    // ==================== BACKUP & RESET ====================
+    // ==================== PRINT, SAVE & BACKUP ====================
+    function isCapacitorNative() {
+      return Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
+    }
+
+    function openStandaloneBillWindow() {
+      const sheetHtml = $("paperContent") ? $("paperContent").innerHTML : "";
+      const title = appData.previewType === "CONV" ? `Conveyance_Bill_${appData.month}` : `TA_Journal_GA31_${appData.month}`;
+      const fullDoc = `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>${esc(title)}</title><style>body{font-family:'Times New Roman',Arial,serif;color:#000;background:#fff;margin:12px;}table.rail-table{border-collapse:collapse;width:100%;font-size:10.5px;line-height:1.25;}table.rail-table th,table.rail-table td{border:1px solid #000;padding:3px 4px;text-align:center;vertical-align:middle;}table.emp-meta td{border:0;text-align:left;padding:4px 6px;font-size:13px;}.dotted-fill{display:inline-block;border-bottom:1px dotted #000;padding:0 10px;font-weight:bold;}@media print{@page{size:A4 landscape;margin:7mm 8mm;}}</style></head><body>${sheetHtml}</body></html>`;
+      return { fullDoc, title };
+    }
+
+    function triggerPrintPdf() {
+      renderOfficialPaper();
+      try {
+        window.print();
+        if (isCapacitorNative()) {
+          showToast("Agar Print dialog na khule to 'Save Bill' se file save karein", "🖨️");
+        }
+      } catch (e) {
+        const { fullDoc } = openStandaloneBillWindow();
+        if ($("saveFallbackBox") && $("saveFallbackTextarea")) {
+          $("saveFallbackTitle").textContent = "Print HTML Code (Browser / Print ke liye)";
+          $("saveFallbackTextarea").value = fullDoc;
+          $("saveFallbackBox").classList.remove("hidden");
+        }
+        showToast("WebView print block hai — neeche se Copy ya Save Bill karein", "⚠️");
+      }
+    }
+
+    function saveBillFile() {
+      renderOfficialPaper();
+      const { fullDoc, title } = openStandaloneBillWindow();
+      try {
+        const blob = new Blob([fullDoc], { type: "text/html;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${title}.html`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast(`${title}.html save kiya gaya!`, "💾");
+      } catch (e) {}
+
+      if ($("saveFallbackBox") && $("saveFallbackTextarea")) {
+        $("saveFallbackTitle").textContent = `${title}.html (Copy karke save kar sakte hain)`;
+        $("saveFallbackTextarea").value = fullDoc;
+        $("saveFallbackBox").classList.remove("hidden");
+      }
+    }
+
+    function copyFallbackText() {
+      const ta = $("saveFallbackTextarea");
+      if (!ta || !ta.value) return;
+      ta.select();
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(ta.value);
+        } else {
+          document.execCommand("copy");
+        }
+        showToast("Copied to clipboard!", "📋");
+      } catch (e) {
+        document.execCommand("copy");
+        showToast("Selected — Copy kar lein", "📋");
+      }
+    }
+
     function exportBackupJson() {
-      const blob = new Blob([JSON.stringify(appData, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `Railway_TA_Backup_${appData.month}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-      showToast("Backup downloaded!", "⬇️");
+      const jsonStr = JSON.stringify(appData, null, 2);
+      try {
+        const blob = new Blob([jsonStr], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `Railway_TA_Backup_${appData.month}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast("Backup (.json) save kiya gaya!", "⬇️");
+      } catch (e) {
+        showToast("JSON backup taiyar hai", "⬇️");
+      }
+
+      if ($("saveFallbackBox") && $("saveFallbackTextarea")) {
+        openSection("preview");
+        renderOfficialPaper();
+        $("saveFallbackTitle").textContent = `Railway_TA_Backup_${appData.month}.json`;
+        $("saveFallbackTextarea").value = jsonStr;
+        $("saveFallbackBox").classList.remove("hidden");
+      }
     }
 
     async function clearCurrentMonthData() {
